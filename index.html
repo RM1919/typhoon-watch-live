@@ -1,0 +1,762 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#edf2ee">
+  <meta name="description" content="查询浙江省台风路径实时发布系统的台风实况与预报路径，查看官方预警入口。">
+  <title>沿海台风观察</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #edf2ee;
+      --card: #fbfdfb;
+      --ink: #152922;
+      --muted: #4d625a;
+      --line: #d7e2dc;
+      --green: #1e624d;
+      --mint: #77e2bd;
+      --sea: #102c32;
+      --gold: #ffcf7c;
+      --mono: 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
+      font-family: 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans CJK SC', system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+      font-synthesis: none;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; min-width: 0; line-height: 1.55; }
+    button, select { font: inherit; }
+    button { cursor: pointer; }
+    a { color: var(--green); text-underline-offset: .21em; }
+    a:hover { text-decoration-thickness: 2px; }
+    :focus-visible { outline: 3px solid #277653; outline-offset: 3px; }
+    [hidden] { display: none !important; }
+    .icon { width: 1.25rem; height: 1.25rem; flex: none; vertical-align: middle; }
+    .wrap { width: min(1200px, calc(100% - 64px)); margin-inline: auto; }
+    .skip { position: absolute; z-index: 3; left: 1rem; top: 1rem; padding: .6rem; background: white; transform: translateY(-200%); }
+    .skip:focus { transform: none; }
+    .top { background: var(--card); border-bottom: 1px solid var(--line); }
+    .top-inner { min-height: 4.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    .brand { display: inline-flex; text-decoration: none; color: var(--ink); gap: .65rem; align-items: center; font-weight: 750; white-space: nowrap; font-size: 1.04rem; }
+    .brand-icon { display: grid; width: 2.35rem; height: 2.35rem; place-items: center; border-radius: .75rem; color: var(--mint); background: #183e33; }
+    .brand-icon .icon { width: 1.6rem; height: 1.6rem; }
+    .nav { display: flex; gap: 1.65rem; align-items: center; font-size: .875rem; }
+    .nav a { text-decoration: none; color: var(--muted); }
+    .nav a:hover { color: var(--green); text-decoration: underline; }
+    .official { display: inline-flex; gap: .35rem; align-items: center; font-weight: 650; font-size: .875rem; }
+    .official .icon { width: .95rem; height: .95rem; }
+    .demo-banner { background: #dcece3; border-bottom: 1px solid #caded0; color: #264e3f; }
+    .demo-inner { min-height: 2.8rem; padding-block: .45rem; display: flex; align-items: center; gap: .65rem; font-size: .875rem; }
+    .demo-inner strong { color: #164834; font-weight: 750; }
+    .demo-label { border: 1px solid #a8c6b7; border-radius: .25rem; padding: .12rem .45rem; font-size: .81rem; font-weight: 750; flex: none; }
+    .demo-inner p { margin: 0; }
+    .demo-banner[data-state="stale"] { background: #fff1d9; border-color: #e7c690; color: #694818; }
+    .demo-banner[data-state="stale"] .demo-label { border-color: #bd9458; }
+    .notice { margin-bottom: .7rem; padding: .8rem 1.05rem; display: flex; align-items: center; justify-content: space-between; gap: .5rem 1rem; flex-wrap: wrap; }
+    .notice p { color: var(--muted); margin: .18rem 0 0; font-size: .89rem; }
+    .alert-demo { margin-bottom: 1.2rem; }
+    .alert-demo > summary { font-size: .88rem; color: var(--green); cursor: pointer; padding: .15rem .15rem .45rem; width: fit-content; }
+    .alert-demo > summary:hover { text-decoration: underline; }
+    .map-empty { padding: 1.2rem 1rem; color: var(--muted); margin: 0; }
+    .mast { padding: 1.8rem 0 1.4rem; display: flex; justify-content: space-between; align-items: end; gap: .8rem 2rem; }
+    h1, h2, h3, p { margin-block-start: 0; }
+    h1 { margin-bottom: .3rem; font-size: clamp(2.05rem, 4.2vw, 3.15rem); letter-spacing: -.065em; line-height: 1.16; font-weight: 780; }
+    h2 { margin-bottom: 0; font-size: 1.24rem; line-height: 1.35; letter-spacing: -.025em; }
+    .mast p { margin: 0; color: var(--muted); font-size: .94rem; }
+    .mast-time { flex: none; text-align: right; }
+    .mast-time span { display: block; font-size: .83rem; color: var(--muted); }
+    time, .number, .storm-code, .coord { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .mast-time time { color: var(--ink); font-size: .91rem; }
+    .alert { --severity: #a34715; --alert-bg: #fbefe2; --alert-line: #e9c8a5; color: var(--ink); background: var(--alert-bg); border: 1px solid var(--alert-line); border-radius: .9rem; overflow: clip; }
+    .alert[data-level="red"] { --severity: #a02335; --alert-bg: #fff0f0; --alert-line: #edc2c9; }
+    .alert[data-level="yellow"] { --severity: #785700; --alert-bg: #fff8dd; --alert-line: #e1d196; }
+    .alert[data-level="blue"] { --severity: #235488; --alert-bg: #ecf5fe; --alert-line: #bdd6ec; }
+    .alert[data-level="white"], .alert[data-level="neutral"] { --severity: #435d53; --alert-bg: #f8fbf9; --alert-line: #c9d9d1; }
+    .alert-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem; padding: .65rem 1.12rem; border-bottom: 1px solid var(--alert-line); }
+    .alert-heading { display: flex; gap: .5rem; align-items: center; }
+    .alert-heading .icon { color: var(--severity); }
+    .region-picker { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .6rem; }
+    .region-picker label { color: var(--muted); font-size: .875rem; }
+    .select-wrap { position: relative; }
+    .select-wrap .icon { pointer-events: none; position: absolute; right: .6rem; top: 50%; transform: translateY(-50%); width: .94rem; height: .94rem; }
+    select { color: var(--ink); appearance: none; background: var(--card); border: 1px solid var(--alert-line); border-radius: .38rem; min-height: 2.3rem; padding: .3rem 1.8rem .3rem .65rem; font-size: .875rem; }
+    .alert-body { padding: .95rem 1.12rem 1rem; }
+    .alert-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .8rem; }
+    .alert-item + .alert-item { border-top: 1px solid var(--alert-line); margin-top: .85rem; padding-top: .85rem; }
+    .alert-emblem { width: 2.75rem; height: 2.75rem; border-radius: .65rem; background: var(--severity); color: white; display: grid; place-items: center; font-weight: 800; }
+    .alert[data-level="white"] .alert-emblem { background: white; color: var(--severity); border: 1px solid #5d7269; }
+    .alert-item h3 { margin: 0 0 .18rem; color: var(--severity); font-size: 1.12rem; line-height: 1.35; }
+    .alert-item p, .empty-alert p { margin: 0; color: #425a50; font-size: .875rem; overflow-wrap: anywhere; }
+    .alert-item time { white-space: nowrap; }
+    .outline-button { color: var(--severity, var(--green)); border: 1px solid var(--alert-line, var(--line)); border-radius: .42rem; min-height: 2.55rem; padding: .4rem .78rem; font-size: .875rem; background: var(--card); font-weight: 650; }
+    .outline-button:hover { box-shadow: inset 0 0 0 1px currentColor; }
+    .empty-alert strong { display: block; color: var(--severity); margin-bottom: .15rem; }
+    .board { margin-top: 1.35rem; display: grid; grid-template-areas: 'path observations'; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+    .card { border: 1px solid var(--line); border-radius: .9rem; background: var(--card); min-width: 0; }
+    .card-head { min-height: 3.55rem; display: flex; justify-content: space-between; align-items: center; gap: .55rem; flex-wrap: wrap; padding: .78rem 1rem; }
+    .path { grid-area: path; overflow: hidden; }
+    .segment { display: inline-flex; padding: .2rem; gap: .16rem; border-radius: .45rem; background: #eaf1ed; flex-wrap: wrap; }
+    .segment button { border: 0; padding: .26rem .63rem; min-height: 2rem; border-radius: .3rem; background: transparent; color: var(--muted); font-size: .855rem; }
+    .segment button[aria-pressed="true"] { color: #154634; background: white; box-shadow: 0 1px 2px #16362522; font-weight: 750; }
+    .segment button:hover { color: #154634; }
+    .map { background: var(--sea); position: relative; height: clamp(20rem, 35vw, 29rem); }
+    canvas { display: block; width: 100%; height: 100%; }
+    .map-controls { position: absolute; right: .75rem; top: .75rem; display: grid; gap: .25rem; }
+    .map-controls button { color: #e1f4eb; background: #103137; border: 1px solid #597b79; width: 2.5rem; height: 2.5rem; border-radius: .38rem; font-size: 1.2rem; line-height: 1; }
+    .map-controls button:focus-visible { outline-color: white; }
+    .map-controls button:hover { background: #245453; }
+    .map-controls button:disabled { opacity: .55; cursor: default; }
+    .map-controls .icon { width: 1rem; height: 1rem; }
+    .map-legend { margin: 0; padding: .68rem 1rem; display: flex; list-style: none; flex-wrap: wrap; gap: .35rem 1rem; font-size: .825rem; color: var(--muted); border-bottom: 1px solid var(--line); }
+    .map-legend li { display: inline-flex; gap: .38rem; align-items: center; }
+    .line-key { width: 1.45rem; border-top: 2px solid #187d60; }
+    .line-key.forecast { border-top: 2px dashed #a47323; }
+    .line-key.current { width: .65rem; height: .65rem; border: 2px solid #187d60; border-radius: 50%; }
+    .map-caption { color: var(--muted); margin: 0; padding: .65rem 1rem .75rem; font-size: .825rem; overflow-wrap: anywhere; }
+    .observations { grid-area: observations; }
+    .observations .card-head { border-bottom: 1px solid var(--line); }
+    .active-count { color: var(--muted); font-size: .875rem; }
+    .storms { display: flex; flex-wrap: wrap; gap: .35rem; padding: .8rem .94rem 0; }
+    .storms button { flex: 1; text-align: left; padding: .48rem .58rem; border: 1px solid var(--line); border-radius: .48rem; color: var(--muted); background: #f5f8f5; font-size: .875rem; line-height: 1.4; }
+    .storms button[aria-pressed="true"] { border-color: #7ea795; color: #174a37; background: #e2f0e8; }
+    .storms button:hover { border-color: #7ea795; }
+    .storms b { display: block; font-size: .97rem; }
+    .storm-code { font-size: .77rem; white-space: nowrap; }
+    .storm-detail { padding: 1rem 1rem .85rem; }
+    .storm-name { margin: 0; font-size: 2.25rem; letter-spacing: -.055em; line-height: 1.15; }
+    .storm-title { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .4rem; }
+    .strength { display: inline-flex; align-items: center; font-size: .84rem; color: #20513e; font-weight: 730; background: #e3efe7; padding: .26rem .53rem; border-radius: .35rem; }
+    .storm-sub { color: var(--muted); font-size: .855rem; margin: .38rem 0 .8rem; }
+    .metric-list { margin: 0; }
+    .metric-row { border-top: 1px solid var(--line); padding: .72rem 0; }
+    .metric-row:last-child { padding-bottom: .55rem; }
+    .metric-list dt { color: var(--muted); font-size: .84rem; margin-bottom: .25rem; display: flex; align-items: center; gap: .37rem; }
+    .metric-list dt .icon { width: 1rem; height: 1rem; color: var(--green); }
+    .metric-list dd { margin: 0; }
+    .metric-main { font-size: 1.03rem; font-weight: 750; overflow-wrap: anywhere; }
+    .metric-main .number { font-size: 1.27rem; }
+    .metric-note { display: block; color: var(--muted); font-size: .83rem; }
+    .info-source { background: #f0f5f1; border-top: 1px solid var(--line); padding: .7rem 1rem; border-radius: 0 0 .9rem .9rem; color: var(--muted); font-size: .825rem; }
+    .history { margin-top: 1rem; overflow: hidden; }
+    .history .card-head { border-bottom: 1px solid var(--line); }
+    .history-hint { margin: 0; color: var(--muted); font-size: .85rem; }
+    .table-scroll { overflow: auto; }
+    table { border-collapse: collapse; width: 100%; text-align: left; font-size: .875rem; }
+    caption { text-align: left; padding: .65rem 1rem; color: var(--muted); }
+    th, td { padding: .57rem .7rem; border-bottom: 1px solid var(--line); }
+    th:first-child, td:first-child { padding-left: 1rem; }
+    th:last-child, td:last-child { padding-right: 1rem; }
+    thead { background: #edf3ef; color: #405a51; }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr.selected { background: #e8f3ed; }
+    td button { background: transparent; padding: .2rem .15rem; border: 0; border-radius: .2rem; color: #164c37; font-weight: 750; text-decoration: underline; text-underline-offset: .18em; text-align: left; }
+    .point-type { display: inline-block; color: #146047; font-weight: 700; white-space: nowrap; }
+    .point-type.forecast { color: #79510f; }
+    .footer { margin-top: 1.35rem; padding: .95rem 0 1.55rem; color: var(--muted); border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; justify-content: space-between; gap: .45rem 1rem; font-size: .855rem; }
+    .footer p { margin: 0; }
+    .source-links { display: flex; flex-wrap: wrap; gap: .35rem 1rem; }
+    dialog { border: 1px solid var(--line); border-radius: .9rem; padding: 1.3rem; color: var(--ink); background: var(--card); max-width: min(37rem, calc(100% - 1.6rem)); box-shadow: 0 18px 65px #102e285c; }
+    dialog::backdrop { background: #102e28a6; }
+    .dialog-head { display: flex; gap: 1rem; align-items: start; justify-content: space-between; margin-bottom: .55rem; }
+    .dialog-head button { flex: none; }
+    .dialog-meta { font-size: .875rem; color: var(--muted); }
+    .dialog-note { margin-bottom: 0; padding: .65rem; background: #eaf3ed; font-size: .875rem; color: #244f3e; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    @media (max-width: 850px) {
+      .wrap { width: calc(100% - 36px); }
+      .board { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+      .nav { gap: .9rem; }
+      .alert-item { column-gap: .65rem; }
+    }
+    @media (max-width: 690px) {
+      .nav { display: none; }
+      .mast { padding: 1.2rem 0 1rem; align-items: start; flex-direction: column; }
+      .mast-time { display: flex; gap: .45rem; align-items: baseline; text-align: left; flex-wrap: wrap; }
+      .board { display: flex; flex-direction: column; align-items: stretch; }
+      .map { height: clamp(17rem, 74vw, 24rem); }
+      .map-controls { right: .5rem; top: .5rem; }
+      .map-controls button { width: 2.3rem; height: 2.3rem; }
+    }
+    @media (max-width: 420px) {
+      .wrap { width: calc(100% - 24px); }
+      .top-inner { min-height: 3.6rem; }
+      .brand { gap: .4rem; font-size: .95rem; }
+      .brand-icon { width: 1.95rem; height: 1.95rem; border-radius: .55rem; }
+      .brand-icon .icon { width: 1.35rem; height: 1.35rem; }
+      .official { font-size: .81rem; }
+      .demo-inner { align-items: start; gap: .48rem; }
+      .alert-head, .alert-body { padding-left: .75rem; padding-right: .75rem; }
+      .alert-item { grid-template-columns: auto minmax(0, 1fr); align-items: start; row-gap: .45rem; }
+      .alert-item .outline-button { grid-column: 2; justify-self: start; }
+      .alert-emblem { width: 2.15rem; height: 2.15rem; }
+      .history td, .history th { padding-inline: .45rem; }
+      .coord { font-size: .8rem; overflow-wrap: anywhere; }
+    }
+  </style>
+</head>
+<body>
+  <svg class="visually-hidden" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-storm" viewBox="0 0 24 24"><path d="M2 9c4.3 1.5 5.1-4 10.8-4 5 0 7.6 2.7 8.7 6M22 15c-4.3-1.5-5.1 4-10.8 4-5 0-7.6-2.7-8.7-6M16.3 10.3a4.7 4.7 0 0 0-8.1 4.7m-.5-1.3a4.7 4.7 0 0 0 8.1-4.7" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/><circle cx="12" cy="12" r="1.35" fill="currentColor"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.4 4.3 3 17.2a1.8 1.8 0 0 0 1.6 2.7h14.8a1.8 1.8 0 0 0 1.6-2.7L13.6 4.3a1.85 1.85 0 0 0-3.2 0Z M12 9v4m0 3h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M19 10c0 4.9-7 10-7 10s-7-5.1-7-10a7 7 0 1 1 14 0Z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="10" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-compass" viewBox="0 0 24 24"><path d="M19.5 4.5 15 15l-10.5 4.5L9 9l10.5-4.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-wind" viewBox="0 0 24 24"><path d="M3 8h12a2.5 2.5 0 1 0-2.5-2.5M3 12h16a2 2 0 1 1-2 2M3 16h8a2.5 2.5 0 1 1-2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M12 3v4m0 10v4M3 12h4m10 0h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="6.2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  </svg>
+
+  <a class="skip" href="#main">跳到主要内容</a>
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="brand" href="#main"><span class="brand-icon"><svg class="icon" aria-hidden="true"><use href="#i-storm"></use></svg></span>沿海台风观察</a>
+      <nav class="nav" aria-label="页面导航"><a href="#warnings">本地预警</a><a href="#observations">台风实况</a><a href="#path">台风路径</a></nav>
+      <a class="official" href="https://m.nmc.cn/publish/alarm.html" target="_blank" rel="noopener noreferrer">官方预警查询</a>
+    </div>
+  </header>
+  <div class="demo-banner" id="feed-banner">
+    <div class="wrap demo-inner"><span class="demo-label" id="feed-label">浙江水利</span><p id="feed-status" role="status">正在读取台风路径快照。</p></div>
+  </div>
+
+  <main id="main" class="wrap">
+    <div class="mast">
+      <div><h1>台风实况与预警</h1><p>查本地预警、台风中心位置与移动路径。</p></div>
+      <div class="mast-time"><span>最近成功同步 · 北京时间</span><time id="checked-at">—</time></div>
+    </div>
+
+    <noscript><p>启用 JavaScript 后可查看本站路径图。<a href="https://typhoon.slt.zj.gov.cn/">查看浙江省台风路径实时发布系统</a></p></noscript>
+
+    <section id="warnings" class="card notice" aria-labelledby="warnings-title">
+      <div><h2 id="warnings-title">本地台风预警</h2><p>区县预警与防御指引请查阅当地气象台的最新发布。</p></div>
+      <a class="official" href="https://m.nmc.cn/publish/alarm.html" target="_blank" rel="noopener noreferrer">查看官方预警</a>
+    </section>
+
+    <details class="alert-demo">
+      <summary>查看分级预警演示</summary>
+      <section id="demo-warnings" class="alert" aria-labelledby="demo-warnings-title" data-level="neutral">
+      <div class="alert-head">
+        <div class="alert-heading"><svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg><h2 id="demo-warnings-title">演示预警 · 该数据仅为演示使用</h2></div>
+        <div class="region-picker">
+          <label for="district">广东省 · 深圳市</label>
+          <span class="select-wrap"><select id="district" aria-label="选择深圳区县"></select><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></span>
+        </div>
+      </div>
+      <div class="alert-body" id="alert-content" aria-live="polite"></div>
+      </section>
+    </details>
+
+    <div class="board">
+      <section id="observations" class="card observations" aria-labelledby="observations-title">
+        <div class="card-head"><h2 id="observations-title">台风实况</h2><span class="active-count" id="active-count"></span></div>
+        <div class="storms" id="storm-choices" role="group" aria-label="选择台风"></div>
+        <div class="storm-detail" id="storm-detail" aria-live="polite"></div>
+        <div class="info-source">数据来源 · <a href="https://typhoon.slt.zj.gov.cn/" target="_blank" rel="noopener noreferrer">浙江省台风路径实时发布系统</a></div>
+      </section>
+
+      <section class="card path" id="path" aria-labelledby="path-title">
+        <div class="card-head">
+          <h2 id="path-title">台风路径</h2>
+          <div class="segment" id="path-mode" role="group" aria-label="显示路径类型">
+            <button type="button" data-mode="all" aria-pressed="true">全部</button>
+            <button type="button" data-mode="observed" aria-pressed="false">实况</button>
+            <button type="button" data-mode="forecast" aria-pressed="false">预报</button>
+          </div>
+        </div>
+        <p id="map-empty" class="map-empty" hidden>暂无可绘制的路径。</p>
+        <div class="map" id="map-wrap">
+          <canvas id="map" role="img" aria-label="台风路径示意图" aria-describedby="map-caption history-hint">查看下方路径记录可获取各点的时间、坐标和风力。</canvas>
+          <div id="map-controls" class="map-controls" role="group" aria-label="路径示意图缩放">
+            <button type="button" data-zoom="in" aria-label="放大">+</button>
+            <button type="button" data-zoom="out" aria-label="缩小">−</button>
+            <button type="button" data-zoom="reset" aria-label="恢复全图"><svg class="icon" aria-hidden="true"><use href="#i-reset"></use></svg></button>
+          </div>
+        </div>
+        <ul class="map-legend" aria-label="地图图例"><li><span class="line-key"></span>实况轨迹</li><li><span class="line-key current"></span>实况中心</li><li><span class="line-key forecast"></span>预报路径</li></ul>
+        <p id="map-caption" class="map-caption">路径示意图 · 可使用下方路径记录查看各点详情。</p>
+      </section>
+    </div>
+
+    <section class="card history" id="history" aria-labelledby="history-title">
+      <div class="card-head"><h2 id="history-title">路径记录</h2><p class="history-hint" id="history-hint">选择记录可在地图上标出位置。时间为北京时间。</p></div>
+      <div class="table-scroll">
+        <table>
+          <caption class="visually-hidden" id="history-caption">台风路径记录</caption>
+          <thead><tr><th scope="col">时间</th><th scope="col">类型</th><th scope="col">中心位置</th><th scope="col">最大风力</th></tr></thead>
+          <tbody id="path-records"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="footer"><p>计划每 15 分钟同步 · 底图为海岸线示意</p><div class="source-links"><a href="https://typhoon.slt.zj.gov.cn/" target="_blank" rel="noopener noreferrer">浙江省台风路径实时发布系统</a><a href="https://typhoon.nmc.cn/" target="_blank" rel="noopener noreferrer">中央气象台台风网</a></div></footer>
+  </main>
+
+  <dialog id="alert-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-head"><h2 id="dialog-title"></h2><form method="dialog"><button class="outline-button" autofocus>关闭</button></form></div>
+    <p class="dialog-meta" id="dialog-meta"></p>
+    <p id="dialog-message"></p>
+    <p class="dialog-note">演示文本。实际预警和防御指引请查询当地气象部门。 <a href="https://weather.sz.gov.cn/" target="_blank" rel="noopener noreferrer">深圳市气象局</a></p>
+  </dialog>
+  <div class="visually-hidden" id="map-feedback" role="status"></div>
+
+  <script id="typhoon-data" type="application/json">null</script>
+  <script>
+    const demoAlertTime = '2026-09-06T07:20:00+08:00';
+    const areaScenarios = [
+      { name: '南山区', level: 'orange', range: '南山区、宝安区' },
+      { name: '宝安区', level: 'orange', range: '南山区、宝安区' },
+      { name: '福田区', level: 'blue' },
+      { name: '盐田区', level: 'yellow' },
+      { name: '大鹏新区', level: 'red' },
+      { name: '光明区', level: 'white' },
+      { name: '罗湖区', level: 'none' },
+      { name: '坪山区', level: 'cleared' },
+      { name: '龙华区', level: 'unknown' }
+    ];
+
+    const alertLevels = {
+      white: { label: '白', name: '白色' },
+      blue: { label: '蓝', name: '蓝色' },
+      yellow: { label: '黄', name: '黄色' },
+      orange: { label: '橙', name: '橙色' },
+      red: { label: '红', name: '红色' }
+    };
+
+    const snapshot = JSON.parse(document.getElementById('typhoon-data').textContent);
+    const storms = snapshot?.storms ?? [];
+
+    // Hand-drawn coastlines are schematic. They carry no boundaries or navigational detail.
+    const coastlines = [
+      [[105,29],[124,29],[124,28.91],[122.7,28.41],[122.05,27.92],[121.6,27.56],[121.47,27.11],[120.61,26.99],[120.31,26.73],[119.84,26.7],[120.04,26.11],[119.64,25.99],[119.58,25.7],[119.31,25.47],[119.2,25.09],[118.64,24.92],[118.88,24.63],[118.28,24.47],[118.04,24.4],[117.8,24.04],[117.41,23.95],[117.27,23.61],[116.76,23.33],[116.54,23.15],[116.22,22.93],[115.55,22.81],[115.25,22.73],[114.95,22.77],[114.74,22.51],[114.61,22.66],[114.32,22.54],[114.21,22.35],[113.95,22.53],[113.69,22.84],[113.55,22.62],[113.69,22.14],[113.42,22.09],[113.16,22.01],[113.08,21.84],[112.64,21.75],[112.17,21.6],[111.73,21.53],[111.33,21.27],[110.69,21.35],[110.43,21.08],[110.61,20.85],[110.47,20.35],[110.23,20.23],[110.03,20.25],[109.7,20.51],[109.67,21.04],[109.29,21.44],[108.77,21.57],[108.25,21.6],[107.96,21.5],[107.58,21.28],[106.9,21.0],[106.73,20.52],[106.55,20.22],[106.22,19.88],[105.73,19.58],[105,19.4]],
+      [[108.63,19.28],[108.9,19.72],[109.26,19.91],[109.72,20.01],[110.12,20.07],[110.52,20.02],[110.88,19.7],[110.71,19.32],[110.48,19.01],[110.34,18.66],[109.78,18.4],[109.27,18.26],[108.81,18.53],[108.65,18.84]],
+      [[120.08,23.16],[120.18,23.56],[120.53,24.08],[120.77,24.38],[121.03,24.89],[121.56,25.27],[121.91,25.18],[122.01,24.92],[121.67,24.57],[121.58,24.05],[121.39,23.54],[121.13,23.08],[120.88,22.48],[120.81,21.93],[120.53,22.04],[120.38,22.43],[120.16,22.59]],
+      [[119.8,15.2],[120.31,16.16],[120.29,16.62],[120.43,17.12],[120.39,17.7],[120.55,18.41],[120.88,18.62],[121.22,18.55],[121.66,18.34],[122.2,18.5],[122.31,18.08],[122.26,17.57],[122.52,17.11],[122.37,16.61],[121.94,16.34],[121.79,15.92],[121.46,15.65],[121.55,15.2]],
+      [[123.62,24.36],[123.84,24.47],[123.99,24.35],[123.86,24.27]],
+      [[124.11,24.39],[124.23,24.49],[124.32,24.45],[124.21,24.32]],
+      [[125.14,24.79],[125.3,24.83],[125.41,24.72],[125.21,24.69]],
+      [[127.64,26.17],[127.77,26.35],[127.9,26.49],[127.97,26.61],[128.17,26.85],[128.34,26.82],[128.16,26.55],[128.08,26.35],[127.85,26.12]],
+      [[119.45,23.54],[119.58,23.69],[119.7,23.61],[119.56,23.49]]
+    ];
+
+    const cities = [
+      { name: '广州', x: 113.26, y: 23.13, dx: -11, dy: -12 },
+      { name: '深圳', x: 114.06, y: 22.55, dx: 8, dy: 16 },
+      { name: '汕头', x: 116.68, y: 23.35, dx: -10, dy: -12 },
+      { name: '厦门', x: 118.09, y: 24.48, dx: 8, dy: -8 },
+      { name: '福州', x: 119.29, y: 26.07, dx: -9, dy: 16 },
+      { name: '海口', x: 110.20, y: 20.04, dx: 7, dy: 15 },
+      { name: '台北', x: 121.56, y: 25.04, dx: 9, dy: -6 }
+    ];
+
+    const $ = (id) => document.getElementById(id);
+    const timeText = (stamp) => stamp.slice(5, 16).replace('T', ' ');
+    const degrees = (value, positive, negative, precision) => `${Math.abs(value).toFixed(precision)}°${value < 0 ? negative : positive}`;
+    const coordinates = (point) => `${degrees(point[2], 'N', 'S', 2)} · ${degrees(point[1], 'E', 'W', 2)}`;
+    const timeMarkup = (stamp) => `<time datetime="${stamp}">${timeText(stamp)}</time>`;
+    const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+    const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
+    const normalizeLongitude = (lon) => (((lon + 180) % 360 + 360) % 360) - 180;
+    const unwrapLongitude = (lon, near) => near + normalizeLongitude(lon - near);
+    const district = $('district');
+    const storageKey = 'coastal-typhoon-demo-district';
+    const canvas = $('map');
+    const ctx = canvas.getContext('2d');
+    let storm = storms[0] ?? null;
+    let mode = 'all';
+    let selectedTime = storm?.observed.at(-1)[0];
+    let zoomLevel = 0;
+    const scales = [1, 1.28, 1.6, 2];
+    let visibleMarkers = [];
+
+    function refreshFeedStatus() {
+      if (!snapshot) {
+        $('feed-banner').dataset.state = 'stale';
+        $('feed-status').textContent = '当前无同步快照。请查阅浙江省台风路径实时发布系统。';
+        return;
+      }
+      $('checked-at').dateTime = snapshot.checkedAt;
+      $('checked-at').textContent = snapshot.checkedAt.slice(0, 16).replace('T', ' ');
+      const stale = Date.now() - Date.parse(snapshot.checkedAt) > 45 * 60 * 1000;
+      $('feed-banner').dataset.state = stale ? 'stale' : 'fresh';
+      $('feed-status').textContent = stale
+        ? '距离最近一次成功同步已超过 45 分钟，以下为上次数据。请查阅官方系统确认最新情况。'
+        : snapshot.activeCount ? `最近一次同步发现 ${snapshot.activeCount} 个活跃台风。`
+          : `最近一次同步时暂无活跃台风。${storms.length ? '下方为已结束台风的历史记录。' : ''}`;
+    }
+
+    for (const area of areaScenarios) district.add(new Option(area.name, area.name));
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (areaScenarios.some((area) => area.name === saved)) district.value = saved;
+    } catch { /* The demo also works when browser storage is unavailable. */ }
+
+    function renderAlert() {
+      const area = areaScenarios.find((entry) => entry.name === district.value) ?? areaScenarios[0];
+      const severity = alertLevels[area.level];
+      $('demo-warnings').dataset.level = severity ? area.level : 'neutral';
+
+      if (!severity) {
+        const states = {
+          none: ['演示场景暂无生效预警', '该区示例数据中没有生效信号。'],
+          cleared: ['演示预警已解除', '示例信号于 09-06 07:40 解除。'],
+          unknown: ['演示预警暂无数据', '该区用于演示数据缺失时的页面提示。']
+        };
+        const [title, message] = states[area.level];
+        $('alert-content').innerHTML = `<div class="empty-alert"><strong>${title}</strong><p>${message} <a href="https://weather.sz.gov.cn/" target="_blank" rel="noopener noreferrer">查询当地官方信息</a></p></div>`;
+        return;
+      }
+
+      const title = `台风${severity.name}预警信号`;
+      const range = area.range ?? area.name;
+      $('alert-content').innerHTML = `<div class="alert-item">
+        <span class="alert-emblem" aria-hidden="true">${severity.label}</span>
+        <div><h3>${title}<span class="visually-hidden">（演示）</span></h3><p>模拟适用范围 ${range} · 演示发布时间 ${timeMarkup(demoAlertTime)}</p></div>
+        <button class="outline-button" type="button" id="open-alert">查看详情</button>
+      </div>`;
+      $('open-alert').addEventListener('click', () => {
+        $('dialog-title').textContent = `${title} · 演示`;
+        $('dialog-meta').textContent = `模拟发布机构：演示气象台　模拟发布时间：${timeText(demoAlertTime)}（北京时间）`;
+        $('dialog-message').textContent = `此条示例用于展示${range}匹配到${severity.name}信号时的页面。示例中的信号级别、时间及适用范围均为虚构。`;
+        $('alert-dialog').showModal();
+      });
+    }
+
+    function renderStorm() {
+      if (!storm) {
+        $('storm-detail').textContent = '暂无可展示的台风记录。';
+        return;
+      }
+      const newest = storm.observed.at(-1);
+      const speed = storm.speed === null ? '' : `<span class="number">${storm.speed}</span> km/h`;
+      const wind = [newest[3] === null ? '' : `<span class="number">${newest[3]}</span> 级`, storm.wind === null ? '' : `<span class="number">${storm.wind}</span> m/s`].filter(Boolean).join(' · ');
+      const direction = [escapeHtml(storm.direction), speed].filter(Boolean).join(' · ');
+      $('storm-detail').innerHTML = `<div class="storm-title"><h3 class="storm-name">${escapeHtml(storm.name)}</h3><span class="strength">${escapeHtml(storm.intensity || (storm.active ? '活跃' : '已结束'))}</span></div>
+        <p class="storm-sub"><span class="storm-code">${storm.id}</span> · ${storm.active ? '实况时点' : '末次记录'} ${timeMarkup(newest[0])}</p>
+        <dl class="metric-list">
+          <div class="metric-row"><dt>${icon('pin')}中心位置</dt><dd><span class="metric-main number">${coordinates(newest)}</span></dd></div>
+          <div class="metric-row"><dt>${icon('compass')}移动方向与速度</dt><dd class="metric-main">${direction || '暂无记录'}</dd></div>
+          <div class="metric-row"><dt>${icon('wind')}中心附近最大风力</dt><dd class="metric-main">${wind || '暂无记录'}</dd></div>
+        </dl>`;
+      for (const button of $('storm-choices').querySelectorAll('button')) {
+        button.setAttribute('aria-pressed', String(button.dataset.id === storm.id));
+      }
+      $('history-caption').textContent = `${storm.name}的${storm.active ? '' : '历史'}路径记录`;
+    }
+
+    function updatePointSelection() {
+      for (const button of $('path-records').querySelectorAll('button')) {
+        const selected = button.dataset.time === selectedTime;
+        button.setAttribute('aria-pressed', String(selected));
+        button.closest('tr').classList.toggle('selected', selected);
+      }
+    }
+
+    function selectPoint(point, kind) {
+      selectedTime = point[0];
+      updatePointSelection();
+      if (ctx) {
+        const marker = visibleMarkers.find((entry) => entry.point === point);
+        if (zoomLevel && marker && (marker.x < 12 || marker.x > canvas.clientWidth - 12 || marker.y < 12 || marker.y > canvas.clientHeight - 12)) {
+          zoomLevel = 0;
+          updateZoomButtons();
+        }
+        drawMap();
+      }
+      $('map-feedback').textContent = `已选择${kind} ${timeText(point[0])}，位置 ${coordinates(point)}。`;
+    }
+
+    function renderPath() {
+      $('path-mode').hidden = !storm;
+      $('map-wrap').hidden = !storm || !ctx;
+      $('map-empty').hidden = Boolean(storm && ctx);
+      if (!storm) {
+        $('path-records').innerHTML = '<tr><td colspan="4">暂无路径数据。</td></tr>';
+        return;
+      }
+      const current = storm.observed.at(-1);
+      const currentKind = storm.active ? '实况中心' : '末次记录';
+      const observedKind = storm.active ? '实况' : '历史';
+      $('path-mode').querySelector('[data-mode="forecast"]').disabled = !storm.forecast.length;
+      $('path-mode').querySelector('[data-mode="observed"]').textContent = observedKind;
+      if (mode === 'forecast' && !storm.forecast.length) mode = 'all';
+      for (const choice of $('path-mode').querySelectorAll('button')) {
+        choice.setAttribute('aria-pressed', String(choice.dataset.mode === mode));
+      }
+      const history = mode === 'forecast' ? [current] : [...storm.observed].reverse();
+      const predictions = mode === 'observed' ? [] : storm.forecast;
+      const rows = [...history.map((point) => ({ point, kind: point === current ? currentKind : observedKind })),
+        ...predictions.map((point) => ({ point, kind: '预报' }))];
+      if (!rows.some(({ point }) => point[0] === selectedTime)) selectedTime = current[0];
+
+      $('path-records').innerHTML = rows.map(({ point, kind }) => `<tr>
+        <td><button type="button" data-time="${point[0]}" aria-label="标出${kind} ${timeText(point[0])}">${timeMarkup(point[0])}</button></td>
+        <td><span class="point-type ${kind === '预报' ? 'forecast' : ''}">${kind}</span></td>
+        <td class="coord">${coordinates(point)}</td><td>${point[3] === null ? '—' : `${point[3]} 级`}</td>
+      </tr>`).join('');
+      const forecast = storm.forecastIssuedAt ? `${escapeHtml(storm.forecastAgency)}预报 · 签发 ${timeMarkup(storm.forecastIssuedAt)}（北京时间）` : '暂无预报路径';
+      $('map-caption').innerHTML = `${escapeHtml(storm.name)} · ${storm.active ? forecast : '已结束 · 历史路径'} · ${ctx ? '海岸线仅为示意' : '路径图暂不可用，可查看下方记录'}`;
+      canvas.setAttribute('aria-label', `${storm.name}的${storm.active ? '' : '历史'}台风路径示意图`);
+      const legend = $('path').querySelectorAll('.map-legend li');
+      legend[0].lastChild.textContent = `${observedKind}轨迹`;
+      legend[1].lastChild.textContent = currentKind;
+      legend[2].hidden = !storm.forecast.length;
+      updatePointSelection();
+      if (ctx) drawMap();
+    }
+
+    function trackBounds(typhoon) {
+      const points = [...typhoon.observed, ...typhoon.forecast];
+      const origin = points[0][1];
+      const longitudes = points.map((point) => unwrapLongitude(point[1], origin));
+      const latitudes = points.map((point) => point[2]);
+      const west = Math.min(...longitudes);
+      const east = Math.max(...longitudes);
+      const south = Math.min(...latitudes);
+      const north = Math.max(...latitudes);
+      const xPadding = Math.max(1.5, (east - west) * .15);
+      const yPadding = Math.max(1.3, (north - south) * .22);
+      return [west - xPadding, east + xPadding, south - yPadding, north + yPadding];
+    }
+
+    function drawMap() {
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      if (!storm || !width || !height) return;
+      const density = Math.min(window.devicePixelRatio || 1, 2);
+      const pixelsWide = Math.round(width * density);
+      const pixelsHigh = Math.round(height * density);
+      if (canvas.width !== pixelsWide) canvas.width = pixelsWide;
+      if (canvas.height !== pixelsHigh) canvas.height = pixelsHigh;
+      ctx.setTransform(pixelsWide / width, 0, 0, pixelsHigh / height, 0, 0);
+
+      const [west, east, south, north] = trackBounds(storm);
+      const scale = scales[zoomLevel];
+      const now = storm.observed.at(-1);
+      const centerX = (west + east) / 2;
+      const anchorX = zoomLevel ? (centerX + unwrapLongitude(now[1], centerX)) / 2 : centerX;
+      const anchorY = zoomLevel ? ((north + south) / 2 + now[2]) / 2 : (north + south) / 2;
+      const sx = width * scale / (east - west);
+      const sy = height * scale / (north - south);
+      const project = (lon, lat) => [width / 2 + (unwrapLongitude(lon, anchorX) - anchorX) * sx, height / 2 - (lat - anchorY) * sy];
+
+      const sea = ctx.createLinearGradient(0, 0, width, height);
+      sea.addColorStop(0, '#173b3f');
+      sea.addColorStop(1, '#102830');
+      ctx.fillStyle = sea;
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 1.15;
+      ctx.strokeStyle = '#5f8880';
+      ctx.fillStyle = '#34544d';
+      for (const coastline of coastlines) {
+        ctx.beginPath();
+        for (const [index, [lon, lat]] of coastline.entries()) {
+          const [x, y] = project(lon, lat);
+          if (index === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = '#a1d1c326';
+      ctx.fillStyle = '#b3d0c1';
+      ctx.font = '11px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      const gridStep = (span) => [1, 2, 5, 10, 20, 30, 45].find((step) => span / step <= (width < 460 ? 6 : 8)) ?? 60;
+      const lngStep = gridStep((east - west) / scale);
+      const latStep = gridStep((north - south) / scale);
+      const left = anchorX - width / (2 * sx);
+      const right = anchorX + width / (2 * sx);
+      for (let lon = Math.ceil(left / lngStep) * lngStep; lon <= right; lon += lngStep) {
+        const [x] = project(lon, 0);
+        if (x < 0 || x > width) continue;
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+        if (x > 30 && x < width - 30) ctx.fillText(degrees(normalizeLongitude(lon), 'E', 'W', 0), x, height - 19);
+      }
+      ctx.textAlign = 'left';
+      const bottom = Math.max(-90, anchorY - height / (2 * sy));
+      const top = Math.min(90, anchorY + height / (2 * sy));
+      for (let lat = Math.ceil(bottom / latStep) * latStep; lat <= top; lat += latStep) {
+        const [, y] = project(0, lat);
+        if (y < 0 || y > height) continue;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+        if (y > 48 && y < height - 28) ctx.fillText(degrees(lat, 'N', 'S', 0), 10, y + 4);
+      }
+
+      const uiFont = '"Microsoft YaHei UI", "PingFang SC", sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+      ctx.font = `${width > 470 ? 14 : 11}px ${uiFont}`;
+      ctx.fillStyle = '#a2c6bf';
+      const regions = [
+        ['华南沿海', 113.25, 24.95], ['南海', 113.4, 18.45], ['台湾海峡', 119.6, 23.62], ['西北太平洋', 145.7, 24.45]
+      ];
+      for (const [name, lon, lat] of regions) {
+        const [x, y] = project(lon, lat);
+        if (x > 48 && x < width - 54 && y > 28 && y < height - 35) ctx.fillText(name, x, y);
+      }
+
+      ctx.font = `${width > 470 ? 12 : 10}px ${uiFont}`;
+      for (const city of cities) {
+        if (width < 420 && city.name === '广州') continue;
+        const [x, y] = project(city.x, city.y);
+        if (x < 14 || x > width - 15 || y < 12 || y > height - 20) continue;
+        ctx.fillStyle = city.name === '深圳' ? '#bcf6dc' : '#c1d7cb';
+        ctx.beginPath(); ctx.arc(x, y, city.name === '深圳' ? 3 : 2, 0, Math.PI * 2); ctx.fill();
+        ctx.textAlign = city.dx > 0 ? 'left' : 'right';
+        ctx.fillText(city.name, x + city.dx, y + city.dy);
+      }
+
+      ctx.fillStyle = '#d3e9df';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 12px Consolas, monospace';
+      ctx.fillText('N', 19, 16);
+      ctx.beginPath(); ctx.moveTo(19, 25); ctx.lineTo(14, 37); ctx.lineTo(24, 37); ctx.closePath(); ctx.fill();
+
+      const observedColor = '#77e2bd';
+      const forecastColor = '#ffcf7c';
+      function plotLine(points, color, dashed) {
+        ctx.beginPath();
+        for (const [index, point] of points.entries()) {
+          const [x, y] = project(point[1], point[2]);
+          if (index === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.7;
+        ctx.lineCap = 'round';
+        ctx.setLineDash(dashed ? [7, 7] : []);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      const observed = mode === 'forecast' ? [now] : storm.observed;
+      const forecast = mode === 'observed' ? [] : storm.forecast;
+      if (observed.length > 1) plotLine(observed, observedColor, false);
+      if (forecast.length) plotLine([now, ...forecast], forecastColor, true);
+      visibleMarkers = [
+        ...observed.map((point) => ({ point, kind: point === now ? (storm.active ? '实况中心' : '末次记录') : (storm.active ? '实况' : '历史'), color: observedColor })),
+        ...forecast.map((point) => ({ point, kind: '预报', color: forecastColor }))
+      ].map((entry) => {
+        const [x, y] = project(entry.point[1], entry.point[2]);
+        return { ...entry, x, y };
+      });
+
+      for (const marker of visibleMarkers) {
+        const { x, y, point, color } = marker;
+        const current = point === now;
+        const selected = point[0] === selectedTime;
+        if (current || selected) {
+          ctx.beginPath(); ctx.arc(x, y, current ? 16 : 12, 0, Math.PI * 2);
+          ctx.strokeStyle = current ? '#77e2bd88' : '#f8ffef99';
+          ctx.lineWidth = 1.1; ctx.stroke();
+        }
+        ctx.beginPath(); ctx.arc(x, y, current ? 7 : 4, 0, Math.PI * 2);
+        ctx.fillStyle = current ? '#effcf3' : '#102e32'; ctx.fill();
+        ctx.strokeStyle = color; ctx.lineWidth = current ? 2.6 : 1.8; ctx.stroke();
+      }
+
+      const selected = visibleMarkers.find(({ point }) => point[0] === selectedTime);
+      if (selected && selected.x >= 0 && selected.x <= width && selected.y >= 0 && selected.y <= height) {
+        const label = selected.point === now ? `${storm.name} · ${selected.kind}` : `${selected.kind} · ${timeText(selected.point[0])}`;
+        ctx.font = `bold ${width > 470 ? 13 : 11}px ${uiFont}`;
+        const labelWidth = ctx.measureText(label).width + 20;
+        let x = Math.max(6, Math.min(width - labelWidth - 6, selected.x + 20));
+        let y = Math.max(6, Math.min(height - 32, selected.y - 29));
+        const controls = $('map-controls');
+        const controlsBottom = controls.offsetTop + controls.offsetHeight;
+        if (x + labelWidth + 6 > controls.offsetLeft && y < controlsBottom + 6) {
+          const left = Math.min(selected.x - labelWidth - 18, controls.offsetLeft - labelWidth - 6);
+          if (left >= 6) x = left;
+          else y = Math.min(height - 32, controlsBottom + 6);
+        }
+        ctx.fillStyle = '#0d292e';
+        ctx.strokeStyle = selected.color;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.roundRect(x, y, labelWidth, 26, 5); ctx.fill(); ctx.stroke();
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#ebf7ef';
+        ctx.fillText(label, x + 10, y + 13.5);
+      }
+    }
+
+    $('active-count').textContent = snapshot?.activeCount ? `${snapshot.activeCount} 个活跃` : (storms.length ? '历史记录' : '暂无数据');
+    $('storm-choices').innerHTML = storms.map(({ id, name }) => `<button type="button" data-id="${id}"><b>${escapeHtml(name)}</b><span class="storm-code">${id}</span></button>`).join('');
+
+    district.addEventListener('change', () => {
+      try { localStorage.setItem(storageKey, district.value); } catch { /* Keep this selection for the current session. */ }
+      renderAlert();
+    });
+
+    $('storm-choices').addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-id]');
+      if (!button || button.dataset.id === storm.id) return;
+      storm = storms.find((entry) => entry.id === button.dataset.id);
+      selectedTime = storm.observed.at(-1)[0];
+      zoomLevel = 0;
+      updateZoomButtons();
+      renderStorm();
+      renderPath();
+    });
+
+    $('path-mode').addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-mode]');
+      if (!button || button.dataset.mode === mode) return;
+      mode = button.dataset.mode;
+      renderPath();
+    });
+
+    $('path-records').addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-time]');
+      if (!button) return;
+      const stamp = button.dataset.time;
+      const forecastPoint = storm.forecast.find((point) => point[0] === stamp);
+      const observedPoint = storm.observed.find((point) => point[0] === stamp);
+      const kind = forecastPoint ? '预报' : button.closest('tr').querySelector('.point-type').textContent;
+      selectPoint(forecastPoint ?? observedPoint, kind);
+    });
+
+    function updateZoomButtons() {
+      const controls = $('map-controls');
+      controls.querySelector('[data-zoom="in"]').disabled = zoomLevel === scales.length - 1;
+      controls.querySelector('[data-zoom="out"]').disabled = zoomLevel === 0;
+      controls.querySelector('[data-zoom="reset"]').disabled = zoomLevel === 0;
+    }
+
+    if (ctx) {
+      $('map-controls').addEventListener('click', (event) => {
+        const button = event.target.closest('button[data-zoom]');
+        if (!button) return;
+        if (button.dataset.zoom === 'reset') zoomLevel = 0;
+        else zoomLevel += button.dataset.zoom === 'in' ? 1 : -1;
+        updateZoomButtons();
+        drawMap();
+        $('map-feedback').textContent = `示意图缩放 ${Math.round(scales[zoomLevel] * 100)}%。`;
+      });
+      canvas.addEventListener('click', (event) => {
+        const rect = canvas.getBoundingClientRect();
+        const nearest = visibleMarkers.map((marker) => ({ marker, distance: Math.hypot(event.clientX - rect.left - marker.x, event.clientY - rect.top - marker.y) }))
+          .filter(({ distance }) => distance <= 16)
+          .sort((a, b) => a.distance - b.distance)[0];
+        if (nearest) selectPoint(nearest.marker.point, nearest.marker.kind);
+      });
+      if (typeof ResizeObserver === 'function') new ResizeObserver(drawMap).observe($('map-wrap'));
+      else window.addEventListener('resize', drawMap);
+    } else {
+      $('map-wrap').hidden = true;
+      $('history-hint').textContent = '路径图暂不可用，可在下方查看坐标与风力。时间为北京时间。';
+    }
+
+    updateZoomButtons();
+    refreshFeedStatus();
+    if (snapshot) setInterval(refreshFeedStatus, 60_000);
+    renderAlert();
+    renderStorm();
+    renderPath();
+  </script>
+</body>
+</html>
